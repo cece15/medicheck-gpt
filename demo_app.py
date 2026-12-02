@@ -5,6 +5,7 @@ Nothing trains here; it loads the saved checkpoints and runs them on CPU.
 """
 import os
 import random
+import re
 
 import gradio as gr
 import torch
@@ -52,6 +53,23 @@ def label(r):
     return f"{f['name']} ({f['city']}, {f['state']}) | DRG {f['drg']} {f['desc'].title()}"
 
 
+# Words that only belong in a condition name. A sentence that uses one outside its own record's
+# condition has leaked part of another condition (seen in testing: "...without mcc, metabolism, fluids").
+COMMON = {'with', 'without', 'and', 'or', 'of', 'the', 'a', 'an', 'in', 'for', 'to', 'on', 'other', 'mcc', 'cc',
+          'major', 'except', 'medical', 'total', 'care', 'hospital', 'center', 'health', 'patients'}
+COND_WORDS = {w for r in TRAIN for w in re.findall(r'[a-z]+', D.parse(r)['desc'].lower())} - COMMON
+
+
+def demo_checks(rec, sentence):
+    """Two checks stricter than the evaluation's, for a public page: the full hospital name, and no leftover condition words."""
+    f = D.parse(rec)
+    s = sentence.lower()
+    if f['name'].lower() not in s:
+        return False
+    rest = s.replace(f['desc'].lower(), ' ').replace(f['name'].lower(), ' ').replace(f['city'].lower(), ' ')
+    return not (set(re.findall(r'[a-z]+', rest)) & COND_WORDS)
+
+
 LABELS = {label(r): r for r in PICK}
 START = label(EXAMPLE) if EXAMPLE in PICK else list(LABELS)[0]
 
@@ -73,8 +91,8 @@ def explain(choice, temperature):
     sentence = ''
     for i in range(1, TRIES + 1):                                # write, check, retry
         sentence = one_sentence(rec, temperature)
-        if student_checks([(rec, None, sentence)])['fully_correct']:
-            note = '✓ numbers, place, condition and state all match the record'
+        if student_checks([(rec, None, sentence)])['fully_correct'] and demo_checks(rec, sentence):
+            note = '✓ hospital, numbers, condition and state all match the record'
             return rec, sentence + '\n\n' + (note if i == 1 else f'{note} (passed on try {i} of {TRIES})')
     return rec, sentence + f'\n\n⚠ none of {TRIES} tries passed every check, so this one should not be published'
 
