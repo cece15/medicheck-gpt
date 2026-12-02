@@ -1,6 +1,6 @@
 # MediCheck-GPT
 
-Small character-level GPTs, built from scratch in PyTorch and trained on CMS Medicare inpatient hospital records. They do three jobs: explain a billing record in plain English (learned from an LLM teacher), write records in the CMS format, and, with simple rules, flag records that are well-formed but wrong.
+Small character-level GPTs, built in PyTorch from my mentor's course notebooks (see Credits) and trained on CMS Medicare inpatient hospital records. They do three jobs: explain a billing record in plain English (learned from an LLM teacher), write records in the CMS format, and, with simple rules, flag records that are well-formed but wrong.
 
 Built for the Open Avenues Build Fellowship project *Build, Train, and Deploy a Transformer Language Model in PyTorch* (Kacper Raczy), Fall 2026.
 
