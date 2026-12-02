@@ -2,7 +2,7 @@
 
 The project runs as one flow, from the CMS file to a flagged record. Each section below covers one step: what it does, why I built it that way, and where it lives in the code. Every stage runs from one command in `gpt.py`, and the stage headings there (`# ---- stage 1: data`) match the steps here.
 
-## Step 1. Data — `src/data.py`
+## Step 1. Data: `src/data.py`
 
 I read the CMS file, keep Michigan and Ohio, turn each row into one sentence, and write `train.txt`, `val.txt` and `test.txt` with one record per line. A language model learns from text, so each row becomes text. The newline between records marks the end of a record: the model learns that a record ends there, and generation stops when it writes one.
 
@@ -11,7 +11,7 @@ I read the CMS file, keep Michigan and Ohio, turn each row into one sentence, an
 - `CharTokenizer`: one token per character, 77 in all. Characters the training data never contained (one `j` in the test set) are dropped.
 - `get_batch`: picks random windows; the target is the same window shifted one character to the right. That shift is the whole training signal: predict the next character.
 
-## Step 1b. LLM teacher — `src/teacher.py`
+## Step 1b. LLM teacher: `src/teacher.py`
 
 An LLM (Qwen2.5-1.5B-Instruct, on the Colab GPU) writes one plain-English sentence per record, and my small GPT later learns to write these sentences itself. This follows Kacper's suggestion from 3 November to have an LLM make the reference outputs. It is distillation: a large model teaches a small one.
 
@@ -20,7 +20,7 @@ An LLM (Qwen2.5-1.5B-Instruct, on the Colab GPU) writes one plain-English senten
 - A rejected record gets one retry with sampling; wrong twice, it is left out. Rejection counts go to `teacher_report.json`.
 - Output line format: `record || sentence`. The ` || ` separator tells the student where the record ends and the explanation begins.
 
-## Step 2. Models — `src/model.py`
+## Step 2. Models: `src/model.py`
 
 A bigram baseline and a GPT, both adapted from Kacper's course notebooks; my changes are marked `change:`. The bigram comes first because it sees only the previous character: if the GPT can't beat it, the GPT has learned nothing.
 
@@ -32,7 +32,7 @@ The GPT, from the inside out:
 - `GPT`: character embedding plus position embedding, four blocks, a final LayerNorm, and a linear layer back to 77 scores, one per character.
 - Context 271 = the longest record (269) plus two newlines, so the model always sees one whole record.
 
-## Step 3. Training — `src/train.py`
+## Step 3. Training: `src/train.py`
 
 AdamW, a learning rate that warms up and then follows a cosine curve down, weight decay, gradient clipping, early stopping, and a checkpoint that always holds the best model so far. My first prototype overfit: validation loss was best at step 1,500 (0.658) and rose to 0.676 while training loss kept falling. Each piece here is there because of that.
 - `lr_at`: small steps while the weights are random, large steps in the middle, small steps at the end.
@@ -41,7 +41,7 @@ AdamW, a learning rate that warms up and then follows a cosine curve down, weigh
 - `on_eval`: perplexity and ROUGE-L (or record validity) are reported at every evaluation, from inside the loop. Kacper asked for this on 10 Nov.
 - `save`: the checkpoint stores the weights, the architecture, the vocabulary and the training settings, so `--eval` can rebuild the exact model.
 
-## Step 3b. Fine-tuning the explainer — `src/data.py`, `src/model.py`
+## Step 3b. Fine-tuning the explainer: `src/data.py` (`src/model.py`)
 
 My first student, trained from scratch on random windows, wrote sentences in the teacher's style about the wrong hospital, and none used the record's numbers. Random windows cut examples in half, and the loss rewarded predicting the record as much as the explanation. So I followed Lecture 6–7: pre-train, then fine-tune.
 - `init_from` (model.py): the student starts from the record GPT, which already knows what records look like. Weights are matched by character, so new characters and the longer context start fresh.
@@ -50,7 +50,7 @@ My first student, trained from scratch on random windows, wrote sentences in the
 
 The second student picked up the record's style and even its hospital system (for Munson Grayling it wrote about Munson Healthcare Otsego Memorial in Gaylord, a sister hospital), but none of its numbers were the record's. At under a million parameters, the model fills numbers from memory instead of copying digits.
 
-## Step 3c. Placeholders — `delex` and `relex` in `src/data.py`
+## Step 3c. Placeholders: `delex` and `relex` in `src/data.py`
 
 Before training, `delex` swaps the record's own values in the teacher's sentence for placeholders: `{BILL}`, `{TOTAL}`, `{SHARE}`, `{PATIENTS}`, `{HOSPITAL}`, `{CITY}`, `{CONDITION}`. The student learns which placeholder goes where, which is a pattern, not a memory. After generation, `relex` puts the record's real values back. This is delexicalisation (Wen et al., 2015), the standard way data-to-text systems keep numbers faithful.
 
@@ -58,7 +58,7 @@ The model decides the sentence and code guarantees the numbers. If the model eve
 
 Testing on Illinois showed two facts still coming from memory: the state, which version 3 copied as a fixed "MI", and the condition whenever the teacher had rephrased it. Version 4 makes both placeholders as well: `CONDITION_SPAN` finds the teacher's condition phrase even when it isn't an exact match, and the state is matched as a whole word. `sentence_facts_ok` in `metrics.py` checks both, and `fully_correct` only counts a sentence when every check passes. Version 3 was fully correct 9% of the time on these checks; version 4 is 78% on Michigan and Ohio and 94% on Illinois.
 
-## Step 4. Generation — `src/generate.py`
+## Step 4. Generation: `src/generate.py`
 
 Generation loads a checkpoint and writes one character at a time until it writes a newline.
 
@@ -67,7 +67,7 @@ Generation loads a checkpoint and writes one character at a time until it writes
 - `top_k`: only the k most likely characters can be chosen.
 - `torch.multinomial`: samples instead of always taking the top choice, which tends to loop.
 
-## Step 5. Evaluation — `src/metrics.py`
+## Step 5. Evaluation: `src/metrics.py`
 
 | Metric | What it answers |
 |---|---|
@@ -80,7 +80,7 @@ Generation loads a checkpoint and writes one character at a time until it writes
 
 `validity_real_test_records` runs the same rules on real records. It is the ceiling: if a rule fails on real data, the rule is wrong, not the model.
 
-## Step 6. Flagging — `src/flag.py`
+## Step 6. Flagging: `src/flag.py`
 
 I take clean records from unseen hospitals, plant one error per record, and check whether the model finds the corrupted versions more surprising than the clean ones. The four errors: a DRG code with another code's description, the hospital moved to another city in its state, the total and Medicare payments swapped, and covered charges given an extra zero.
 
