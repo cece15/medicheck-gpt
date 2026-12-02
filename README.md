@@ -2,7 +2,7 @@
 
 Small character-level GPTs, built in PyTorch from my mentor's course notebooks (see Credits) and trained on CMS Medicare inpatient hospital records. They do three jobs: explain a billing record in plain English (learned from an LLM teacher), write records in the CMS format, and, with simple rules, flag records that are well-formed but wrong.
 
-**Try it in your browser: [cece15.github.io/medicheck-gpt](https://cece15.github.io/medicheck-gpt/)** — both models run on your device, in JavaScript validated against PyTorch ([how](web/README.md)).
+**Try it in your browser: [cece15.github.io/medicheck-gpt](https://cece15.github.io/medicheck-gpt/)**. Both models run on your device, in JavaScript validated against PyTorch ([how](web/README.md)).
 
 Built for the Open Avenues Build Fellowship project *Build, Train, and Deploy a Transformer Language Model in PyTorch* (Kacper Raczy), Fall 2026.
 
